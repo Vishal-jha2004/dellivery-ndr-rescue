@@ -1,0 +1,19 @@
+
+# Python virtual environment
+.venv/
+
+# Environment variables and secrets
+.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Testing cache
+.pytest_cache/
+
+# Log files
+*.log
+
+# VS Code settings
+.vscode/
