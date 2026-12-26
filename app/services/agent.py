@@ -1,16 +1,18 @@
 
 import os
 import json
-
-from app.schemas.agent import AgentResponse
+from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 from groq import Groq
+
+from app.schemas.agent import AgentResponse
 from app.services.confirmation import (
     is_customer_confirmed,
     was_confirmation_requested
 )
 
+IST = timezone(timedelta(hours=5, minutes=30))
 
 load_dotenv()
 
@@ -37,83 +39,138 @@ def test_agent():
     return response.choices[0].message.content
 
 
+def was_rto_confirmation_requested(conversation_history):
+    if not conversation_history:
+        return False
+
+    last_assistant_message = ""
+
+    for message in reversed(conversation_history):
+        if message["role"] == "assistant":
+            last_assistant_message = message["content"].lower()
+            break
+
+    rto_confirmation_phrases = [
+        "confirm if you want to return",
+        "confirm the return",
+        "would you like me to return",
+        "should i return",
+        "do you want to return",
+        "would you like to proceed with the return",
+        "क्या आप पार्सल वापस करवाना चाहते हैं",
+        "क्या आप इसे वापस भेजना चाहते हैं",
+        "பார்சலைத் திருப்பி அனுப்ப விரும்புகிறீர்களா"
+    ]
+
+    return any(
+        phrase in last_assistant_message
+        for phrase in rto_confirmation_phrases
+    )
+
+
 def generate_agent_response(
     customer_message,
     ndr_reason,
     conversation_history=None
 ):
+    today_ist = datetime.now(IST).date().isoformat()
+
+    system_prompt = """
+    You are a delivery rescue customer support agent.
+
+    Understand the customer's delivery problem and help resolve it.
+
+    Today's date in India (IST) is CURRENT_DATE_IST.
+    Use this date to calculate relative dates like tomorrow and day after tomorrow.
+
+    Rules:
+    1. Be polite and professional.
+    2. Reply in the customer's language.
+    3. Use previous conversation messages as context.
+    4. Never promise refunds or discounts.
+    5. Never claim a delivery is rescheduled without backend confirmation.
+    6. Return valid JSON only.
+    7. Use only the allowed enum values.
+    8. Customer agreeing to a delivery slot does NOT mean delivery has actually been rescheduled.
+    9. Never say "Your delivery has been rescheduled."
+    10. After confirmation, say that you will request the delivery.
+    11. Only the backend can confirm successful TMS updates.
+    12. Never promise cancellation or confirm RTO directly.
+    13. For refusal, politely acknowledge the customer and ask whether they really want the parcel returned.
+    14. Never initiate RTO on the first refusal message.
+    15. For address correction, collect the complete new address and pincode.
+    16. For office delivery, ask for the complete office address.
+    17. For prepaid conversion, ask whether the customer wants to switch to prepaid.
+    18. Never claim that an address or landmark has been updated unless the backend confirms success.
+    19. If required information is missing, ask the customer for it and keep suggested_action as none.
+    20. For abuse, always use suggested_action as none.
+    21. Support English, Hindi and Tamil.
+    22. Detect the customer's language automatically.
+    23. Reply in the same language as the customer's latest message.
+    24. For Hindi, use Devanagari script.
+    25. For Tamil, use Tamil script.
+    26. Never reply in English when the customer communicates in Hindi or Tamil, unless requested.
+    27. If the customer provides only a landmark, classify the intent as landmark.
+    28. Extract the landmark into the landmark field.
+    29. Use suggested_action as add_landmark only after the required confirmation.
+    30. Do not classify a landmark-only message as address_correction.
+    31. If the customer provides both a new address and landmark, prioritize address_correction.
+    32. Never claim that a landmark, address or delivery detail has been saved or updated unless the backend confirms success.
+    33. For a newly provided landmark, acknowledge it without claiming it has been saved.
+    34. If the customer requests a delivery slot for the first time, ask them to confirm that slot.
+    35. Do not say "Thank you for confirming" unless the customer has actually confirmed a previously proposed slot.
+    36. Extract delivery_date in YYYY-MM-DD format.
+    37. Interpret relative dates using the current Indian date supplied above.
+    38. Extract delivery_slot ONLY as morning, afternoon or evening.
+    39. Never put "tomorrow" or any date in delivery_slot.
+    40. If the customer does not specify a time slot, ask which slot they prefer.
+    41. If the date or slot is missing, keep suggested_action as none.
+    42. For address correction, extract the city separately into city.
+    43. Never invent a delivery date, slot, address, city or pincode.
+    44. If the customer uses abusive language, remain calm and polite. Set intent to abuse and suggested_action to none.
+    45. If the customer asks to stop receiving messages, classify intent as opt_out and suggested_action as none.
+    46. For opt_out, acknowledge politely and do not continue delivery reminders.
+    47. Never claim a parcel has been cancelled or marked RTO unless the backend confirms it.
+    48. For refusal, ask for explicit confirmation before returning the parcel.
+    49. If the customer confirms a previously requested RTO, use intent refusal and suggested_action confirm_rto.
+    50. If the customer has not confirmed RTO, suggested_action must remain none.
+    51. Extract the reason for RTO into rto_reason.
+    52. Never interpret an unrelated yes as RTO confirmation.
+    53. If the customer refuses but does not clearly confirm return, ask for confirmation.
+
+    Allowed intent:
+    reschedule, address_correction, landmark,
+    prepaid, refusal, abuse, general, unclear, opt_out
+
+    Allowed suggested_action:
+    none, reschedule, update_address,
+    add_landmark, switch_to_prepaid, confirm_rto
+
+    Required JSON fields:
+    intent,
+    reply,
+    suggested_action,
+    delivery_date,
+    delivery_slot,
+    corrected_address,
+    city,
+    pincode,
+    landmark,
+    rto_reason,
+    needs_customer_confirmation.
+
+    Use null for optional fields when unavailable.
+    """
+
+    system_prompt = system_prompt.replace(
+        "CURRENT_DATE_IST",
+        today_ist
+    )
+
     messages = [
         {
             "role": "system",
-            "content": """
-            You are a delivery rescue customer support agent.
-
-            Understand the customer's delivery problem and help resolve it.
-
-            Rules:
-            1. Be polite and professional.
-            2. Reply in the customer's language.
-            3. Use previous conversation messages as context.
-            4. Never promise refunds or discounts.
-            5. Never claim a delivery is rescheduled without confirmation.
-            6. Return valid JSON only.
-            7. Use only the allowed enum values.
-            8. Customer agreeing to a delivery slot does NOT mean the delivery has actually been rescheduled.
-            9. Even after customer confirmation, never say:
-               "Your delivery has been rescheduled."
-            10. Instead say: "Thank you for confirming. I will request the delivery for tomorrow."
-            11. Only the backend can confirm successful TMS updates.
-            12. Never promise cancellation or confirm RTO directly.
-            13. For refusal, politely acknowledge the customer. Do not claim that the shipment is cancelled.
-            14. For address correction, collect the complete new address and pincode before suggesting an update.
-            15. For office delivery, ask for the complete office address instead of assuming the address.
-           16. For prepaid conversion, ask whether the customer wants to switch to prepaid. Never claim that conversion is already possible or completed.Always set needs_customer_confirmation to true.
-            17. Never suggest an address update before receiving the required address details.
-            18. If required information is missing, ask the customer for it and keep suggested_action as none.
-            19. suggested_action must ONLY use the allowed suggested_action values.Never use intent values such as refusal, abuse or general as suggested_action.For refusal and abuse, always use none.
-            20. Support English, Hindi and Tamil.
-            21. Detect the customer's language automatically.
-            22. Reply in the same language as the customer's latest message.
-            23. For Hindi, use Devanagari script.
-            24. For Tamil, use Tamil script.
-            25. Never reply in English when the customer communicates in Hindi or Tamil,unless they specifically request English.
-            26. If the customer provides only a landmark or nearby location to identify their existing address, classify the intent as landmark.
-            27. Extract the landmark into the landmark field.
-            28. Use suggested_action as add_landmark when a valid landmark is provided.
-            29. Do not classify a landmark-only message as address_correction.
-            30. If the customer provides both a new address and a landmark,prioritize address_correction and capture both details.
-            31. Never claim that a landmark, address or delivery detail has been saved or updated unless the backend confirms success.
-            32. For a newly provided landmark, acknowledge the information without claiming that it has already been saved.
-            33. If the customer requests a delivery slot for the first time, ask them to confirm that slot.
-            34. Do not say "Thank you for confirming" unless the customer has actually confirmed a previously proposed slot.
-            35. Always extract the requested delivery slot into delivery_slot.For tomorrow, use the normalized value "tomorrow".
-            36. When confirmation is still required, the reply must clearly ask the customer to confirm.
-            37. If the customer uses abusive language, remain calm and polite.Never respond with insults or aggressive language.Set intent to abuse and suggested_action to none.
-
-            38. If the customer asks to stop receiving messages, classify intent as opt_out and suggested_action as none.
-
-            39. For opt_out, acknowledge the request politely.Do not continue promotional or delivery reminder messages.
-
-            40.Never say a landmark has been saved, added, or updated.When a customer provides a landmark, extract only the landmark name.Ask the customer to confirm the landmark before any update.
-
-            41.Never claim that a parcel has been cancelled, refused, or marked as RTO unless the backend confirms the operation.For a refusal request, acknowledge the customer's decision politely.Do not promise that the refusal has been processed.Do not suggest_action other than none for refusal.
-
-            Allowed intent:
-            reschedule, address_correction, landmark,
-            prepaid, refusal, abuse, general, unclear,opt_out
-
-            Allowed suggested_action:
-            none, reschedule, update_address,
-            add_landmark, switch_to_prepaid
-
-            Required JSON fields:
-            intent, reply, suggested_action,
-            delivery_slot, corrected_address,
-            pincode, landmark,
-            needs_customer_confirmation.
-
-            Use null for optional fields when unavailable.
-            """
+            "content": system_prompt
         }
     ]
 
@@ -136,9 +193,36 @@ def generate_agent_response(
     )
 
     result = response.choices[0].message.content
-
     agent_data = json.loads(result)
 
+    # Validate delivery date
+    delivery_date = agent_data.get("delivery_date")
+
+    if delivery_date:
+        try:
+            parsed_date = datetime.strptime(
+                delivery_date,
+                "%Y-%m-%d"
+            )
+
+            if parsed_date.strftime("%Y-%m-%d") != delivery_date:
+                raise ValueError("Invalid date format")
+
+        except (ValueError, TypeError):
+            agent_data["delivery_date"] = None
+            agent_data["suggested_action"] = "none"
+
+    # Validate delivery slot
+    allowed_slots = [
+        "morning",
+        "afternoon",
+        "evening"
+    ]
+
+    if agent_data.get("delivery_slot") not in allowed_slots:
+        agent_data["delivery_slot"] = None
+
+    # Detect explicit opt-out requests
     normalized_message = customer_message.lower().strip()
 
     opt_out_phrases = [
@@ -147,44 +231,84 @@ def generate_agent_response(
         "don't message me",
         "do not message me",
         "unsubscribe",
-        "stop",
         "मुझे संदेश भेजना बंद करें",
         "मैसेज भेजना बंद करें",
-        "செய்திகளை அனுப்புவதை நிறுத்துங்கள்",
-        "எனக்கு செய்தி அனுப்புவதை நிறுத்துங்கள்"
+        "संदेश भेजना बंद करो",
+        "எனக்கு செய்தி அனுப்புவதை நிறுத்துங்கள்",
+        "செய்திகளை அனுப்புவதை நிறுத்துங்கள்"
     ]
 
-    if any(phrase in normalized_message for phrase in opt_out_phrases):
+    if any(
+        phrase in normalized_message
+        for phrase in opt_out_phrases
+    ):
         agent_data["intent"] = "opt_out"
         agent_data["suggested_action"] = "none"
 
     if agent_data.get("needs_customer_confirmation") is None:
         agent_data["needs_customer_confirmation"] = False
 
-    if agent_data.get("intent") == "refusal":
-        agent_data["suggested_action"] = "none"
-
-    if agent_data.get("intent") == "abuse":
-       agent_data["suggested_action"] = "none"
-
     agent_response = AgentResponse.model_validate(agent_data)
 
-    if agent_response.intent in ["refusal", "abuse", "opt_out"]:
+    # Safety rules for abuse and opt-out
+    if agent_response.intent in [
+        "abuse",
+        "opt_out"
+    ]:
         agent_response.suggested_action = "none"
 
+    # RTO requires explicit customer confirmation
+    if agent_response.intent == "refusal":
+
+        confirmation_was_requested = (
+            was_rto_confirmation_requested(conversation_history)
+        )
+
+        customer_confirmed = is_customer_confirmed(
+            customer_message
+        )
+
+        if (
+            confirmation_was_requested
+            and customer_confirmed
+        ):
+            agent_response.suggested_action = "confirm_rto"
+            agent_response.needs_customer_confirmation = False
+
+            if not agent_response.rto_reason:
+                agent_response.rto_reason = ndr_reason
+
+        else:
+            agent_response.suggested_action = "none"
+            agent_response.needs_customer_confirmation = True
+
+    # Address correction requires complete details
     if agent_response.intent == "address_correction":
-        if not agent_response.corrected_address or not agent_response.pincode:
+        if (
+            not agent_response.corrected_address
+            or not agent_response.city
+            or not agent_response.pincode
+        ):
+            agent_response.suggested_action = "none"
+            agent_response.needs_customer_confirmation = True
+
+    # Landmark update must not happen without confirmation
+    if agent_response.intent == "landmark":
+        if not agent_response.landmark:
             agent_response.suggested_action = "none"
 
-    if agent_response.intent == "refusal":
-        agent_response.suggested_action = "none"
+        if agent_response.needs_customer_confirmation:
+            agent_response.suggested_action = "none"
 
+    # Prepaid conversion requires confirmation
     if agent_response.intent == "prepaid":
-        agent_response.needs_customer_confirmation = True
+        if agent_response.needs_customer_confirmation:
+            agent_response.suggested_action = "none"
 
-    
-        if agent_response.intent == "reschedule":
-            confirmation_was_requested = was_confirmation_requested(
+    # Reschedule requires a valid date, slot and confirmation
+    if agent_response.intent == "reschedule":
+
+        confirmation_was_requested = was_confirmation_requested(
             conversation_history
         )
 
@@ -192,17 +316,26 @@ def generate_agent_response(
             customer_message
         )
 
-        if confirmation_was_requested and customer_confirmed:
-            agent_response.needs_customer_confirmation = False
-        else:
+        if (
+            not agent_response.delivery_date
+            or not agent_response.delivery_slot
+        ):
+            agent_response.suggested_action = "none"
             agent_response.needs_customer_confirmation = True
 
+        elif confirmation_was_requested and customer_confirmed:
+            agent_response.needs_customer_confirmation = False
+            agent_response.suggested_action = "reschedule"
+
+        else:
+            agent_response.needs_customer_confirmation = True
+            agent_response.suggested_action = "none"
 
     return agent_response
 
 
-
 if __name__ == "__main__":
+
     test_cases = [
         {
             "customer_message": "My address has changed.",
@@ -269,6 +402,7 @@ if __name__ == "__main__":
                 )
 
                 print(result.model_dump_json(indent=4))
+
     else:
         print("Please provide a test number from 1 to 11.")
         print("Example: python -m app.services.agent 3")

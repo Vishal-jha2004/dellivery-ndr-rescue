@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -6,7 +7,8 @@ from sqlalchemy import (
     String,
     DateTime,
     ForeignKey,
-    Text
+    Text,
+    UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 
@@ -31,6 +33,19 @@ class Shipment(Base):
 
     conversations = relationship(
         "Conversation",
+        back_populates="shipment",
+        cascade="all, delete-orphan"
+    )
+
+    events = relationship(
+        "ShipmentEvent",
+        back_populates="shipment",
+        cascade="all, delete-orphan",
+        order_by="ShipmentEvent.created_at"
+    )
+
+    tms_actions = relationship(
+        "TMSAction",
         back_populates="shipment",
         cascade="all, delete-orphan"
     )
@@ -87,4 +102,73 @@ class Message(Base):
     conversation = relationship(
         "Conversation",
         back_populates="messages"
+    )
+
+
+class ShipmentEvent(Base):
+    __tablename__ = "shipment_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    shipment_id = Column(
+        Integer,
+        ForeignKey("shipments.id"),
+        nullable=False
+    )
+
+    event_type = Column(String, nullable=False)
+    description = Column(Text, nullable=False)
+
+    created_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    shipment = relationship(
+        "Shipment",
+        back_populates="events"
+    )
+
+
+class TMSAction(Base):
+    __tablename__ = "tms_actions"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    shipment_id = Column(
+        Integer,
+        ForeignKey("shipments.id"),
+        nullable=False
+    )
+
+    action_type = Column(String, nullable=False)
+    idempotency_key = Column(
+        String,
+        unique=True,
+        index=True,
+        nullable=False
+    )
+
+    status = Column(
+        String,
+        default="pending",
+        nullable=False
+    )
+
+    response = Column(Text, nullable=True)
+
+    created_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc)
+    )
+
+    shipment = relationship(
+        "Shipment",
+        back_populates="tms_actions"
     )

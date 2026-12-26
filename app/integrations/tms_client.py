@@ -6,6 +6,7 @@ from collections import deque
 import logging
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
@@ -307,6 +308,82 @@ class TMSClient:
             current_params["page"] = next_page
 
         return all_records
+
+    def get_shipment(self, awb):
+        """Fetch shipment details and timeline."""
+        return self.get(
+            f"/v1/shipments/{quote(awb, safe='')}"
+        )
+
+    def check_pincode(self, pincode):
+        """Check pincode serviceability."""
+        return self.get(
+            f"/v1/pincodes/{quote(pincode, safe='')}"
+        )
+
+    def schedule_reattempt(
+        self,
+        awb,
+        date,
+        slot,
+        note,
+        idempotency_key
+    ):
+        """Schedule a delivery reattempt."""
+        return self.post(
+            f"/v1/shipments/{quote(awb, safe='')}/reattempt",
+            idempotency_key=idempotency_key,
+            json={
+                "date": date,
+                "slot": slot,
+                "note": note
+            }
+        )
+
+    def update_address(
+        self,
+        awb,
+        line1,
+        landmark,
+        city,
+        pincode,
+        idempotency_key
+    ):
+        """Update shipment delivery address."""
+        return self.post(
+            f"/v1/shipments/{quote(awb, safe='')}/address",
+            idempotency_key=idempotency_key,
+            json={
+                "line1": line1,
+                "landmark": landmark,
+                "city": city,
+                "pincode": pincode
+            }
+        )
+
+    def switch_to_prepaid(self, awb, idempotency_key):
+        """Switch shipment payment mode to prepaid."""
+        return self.post(
+            f"/v1/shipments/{quote(awb, safe='')}/payment-mode",
+            idempotency_key=idempotency_key,
+            json={"mode": "prepaid"}
+        )
+
+    def confirm_rto(self, awb, reason, idempotency_key):
+        """Confirm return to origin."""
+        return self.post(
+            f"/v1/shipments/{quote(awb, safe='')}/rto",
+            idempotency_key=idempotency_key,
+            json={"reason": reason}
+        )
+
+    def opt_out(self, awb, idempotency_key):
+        """Register customer messaging opt-out."""
+        return self.post(
+            f"/v1/shipments/{quote(awb, safe='')}/opt-out",
+            idempotency_key=idempotency_key,
+            json={}
+        )
 
     def close(self):
         self.session.close()

@@ -1,3 +1,4 @@
+
 from typing import Literal, Optional
 
 from pydantic import BaseModel
@@ -23,12 +24,16 @@ class AgentResponse(BaseModel):
         "reschedule",
         "update_address",
         "add_landmark",
-        "switch_to_prepaid"
+        "switch_to_prepaid",
+        "confirm_rto"
     ] = "none"
 
     delivery_slot: Optional[str] = None
     corrected_address: Optional[str] = None
     pincode: Optional[str] = None
     landmark: Optional[str] = None
+    delivery_date: Optional[str] = None
+    city: Optional[str] = None
+    rto_reason: Optional[str] = None
 
     needs_customer_confirmation: bool = False

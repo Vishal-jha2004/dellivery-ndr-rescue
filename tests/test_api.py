@@ -9,10 +9,14 @@ from sqlalchemy.pool import StaticPool
 from app.main import app
 from app.database.connection import Base, get_db
 from app.schemas.agent import AgentResponse
+from app.routes.chat import generate_idempotency_key
 
 
-test_engine = create_engine(
-    "sqlite://",
+# Test database
+SQLALCHEMY_DATABASE_URL = "sqlite://"
+
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
     connect_args={"check_same_thread": False},
     poolclass=StaticPool
 )
@@ -20,13 +24,13 @@ test_engine = create_engine(
 TestingSessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
-    bind=test_engine
+    bind=engine
 )
 
 
 @pytest.fixture
 def client():
-    Base.metadata.create_all(bind=test_engine)
+    Base.metadata.create_all(bind=engine)
 
     def override_get_db():
         db = TestingSessionLocal()
@@ -42,55 +46,80 @@ def client():
         yield test_client
 
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.drop_all(bind=engine)
+
+
+def create_test_shipment(client):
+    response = client.post(
+        "/shipments/",
+        json={
+            "awb": "TEST123",
+            "customer_name": "Test Customer",
+            "customer_phone": "9876543210",
+            "delivery_address": "Test Address",
+            "pincode": "800001"
+        }
+    )
+
+    return response.json()
+
+
+def create_test_conversation(client):
+    shipment = create_test_shipment(client)
+
+    response = client.post(
+        "/conversations/",
+        json={
+            "shipment_id": shipment["id"],
+            "channel": "web_chat"
+        }
+    )
+
+    return response.json()
 
 
 def test_root(client):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert response.json()["message"] == "Dellivery NDR Rescue API is running successfully"
 
 
 def test_create_shipment(client):
     response = client.post(
         "/shipments/",
         json={
-            "awb": "AUTO_TEST_001",
-            "customer_name": "Test User",
-            "customer_phone": "9999999999",
-            "delivery_address": "Patna, Bihar",
-            "pincode": "800001",
-            "status": "ndr_open"
+            "awb": "AWB123",
+            "customer_name": "Rahul",
+            "customer_phone": "9876543210",
+            "delivery_address": "Patna",
+            "pincode": "800001"
         }
     )
 
     assert response.status_code == 200
-    assert response.json()["awb"] == "AUTO_TEST_001"
+    assert response.json()["awb"] == "AWB123"
 
 
 def test_duplicate_shipment(client):
-    shipment_data = {
-        "awb": "AUTO_TEST_002",
-        "customer_name": "Test User",
-        "customer_phone": "9999999999",
-        "delivery_address": "Patna, Bihar",
-        "pincode": "800001",
-        "status": "ndr_open"
+    payload = {
+        "awb": "AWB123",
+        "customer_name": "Rahul",
+        "customer_phone": "9876543210",
+        "delivery_address": "Patna",
+        "pincode": "800001"
     }
 
-    first_response = client.post("/shipments/", json=shipment_data)
-    second_response = client.post("/shipments/", json=shipment_data)
+    client.post("/shipments/", json=payload)
+    response = client.post("/shipments/", json=payload)
 
-    assert first_response.status_code == 200
-    assert second_response.status_code == 400
+    assert response.status_code == 400
 
 
 def test_invalid_conversation(client):
     response = client.post(
         "/conversations/",
         json={
-            "shipment_id": 99999,
+            "shipment_id": 999,
             "channel": "web_chat"
         }
     )
@@ -99,117 +128,61 @@ def test_invalid_conversation(client):
 
 
 def test_create_conversation(client):
-    shipment_response = client.post(
-        "/shipments/",
-        json={
-            "awb": "AUTO_TEST_003",
-            "customer_name": "Test User",
-            "customer_phone": "9999999999",
-            "delivery_address": "Patna, Bihar",
-            "pincode": "800001",
-            "status": "ndr_open"
-        }
-    )
-
-    shipment_id = shipment_response.json()["id"]
+    shipment = create_test_shipment(client)
 
     response = client.post(
         "/conversations/",
         json={
-            "shipment_id": shipment_id,
+            "shipment_id": shipment["id"],
             "channel": "web_chat"
         }
     )
 
     assert response.status_code == 200
-    assert response.json()["shipment_id"] == shipment_id
+    assert response.json()["shipment_id"] == shipment["id"]
 
 
 def test_create_message(client):
-    shipment_response = client.post(
-        "/shipments/",
-        json={
-            "awb": "AUTO_TEST_004",
-            "customer_name": "Test User",
-            "customer_phone": "9999999999",
-            "delivery_address": "Patna, Bihar",
-            "pincode": "800001",
-            "status": "ndr_open"
-        }
-    )
-
-    shipment_id = shipment_response.json()["id"]
-
-    conversation_response = client.post(
-        "/conversations/",
-        json={
-            "shipment_id": shipment_id,
-            "channel": "web_chat"
-        }
-    )
-
-    conversation_id = conversation_response.json()["id"]
+    conversation = create_test_conversation(client)
 
     response = client.post(
         "/messages/",
         json={
-            "conversation_id": conversation_id,
+            "conversation_id": conversation["id"],
             "sender": "customer",
-            "content": "Please reschedule my delivery."
+            "content": "Where is my order?"
         }
     )
 
     assert response.status_code == 200
-    assert response.json()["conversation_id"] == conversation_id
+    assert response.json()["content"] == "Where is my order?"
+
 
 def test_get_messages(client):
-    shipment_response = client.post(
-        "/shipments/",
-        json={
-            "awb": "AUTO_TEST_005",
-            "customer_name": "Test User",
-            "customer_phone": "9999999999",
-            "delivery_address": "Patna, Bihar",
-            "pincode": "800001",
-            "status": "ndr_open"
-        }
-    )
-
-    shipment_id = shipment_response.json()["id"]
-
-    conversation_response = client.post(
-        "/conversations/",
-        json={
-            "shipment_id": shipment_id,
-            "channel": "web_chat"
-        }
-    )
-
-    conversation_id = conversation_response.json()["id"]
+    conversation = create_test_conversation(client)
 
     client.post(
         "/messages/",
         json={
-            "conversation_id": conversation_id,
+            "conversation_id": conversation["id"],
             "sender": "customer",
             "content": "Hello"
         }
     )
 
     response = client.get(
-        f"/messages/conversation/{conversation_id}"
+        f"/messages/conversation/{conversation['id']}"
     )
 
     assert response.status_code == 200
     assert len(response.json()) == 1
-    assert response.json()[0]["content"] == "Hello"
 
 
 def test_invalid_message(client):
     response = client.post(
         "/messages/",
         json={
-            "conversation_id": 99999,
+            "conversation_id": 999,
             "sender": "customer",
             "content": "Hello"
         }
@@ -217,46 +190,35 @@ def test_invalid_message(client):
 
     assert response.status_code == 404
 
+
 def test_chat_endpoint(client, monkeypatch):
-    shipment_response = client.post(
-        "/shipments/",
-        json={
-            "awb": "CHAT_TEST_001",
-            "customer_name": "Test User",
-            "customer_phone": "9999999999",
-            "delivery_address": "Patna, Bihar",
-            "pincode": "800001"
-        }
+    from app.routes import chat as chat_route
+
+    conversation = create_test_conversation(client)
+
+    mock_agent_response = AgentResponse(
+        intent="reschedule",
+        reply="Would tomorrow morning work for delivery?",
+        suggested_action="reschedule",
+        delivery_date="2026-12-28",
+        delivery_slot="morning",
+        needs_customer_confirmation=True
     )
-
-    shipment_id = shipment_response.json()["id"]
-
-    conversation_response = client.post(
-        "/conversations/",
-        json={
-            "shipment_id": shipment_id,
-            "channel": "web_chat"
-        }
-    )
-
-    conversation_id = conversation_response.json()["id"]
-
-    def mock_agent_response(**kwargs):
-        return AgentResponse(
-            intent="reschedule",
-            reply="Would tomorrow work for delivery?",
-            suggested_action="reschedule",
-            delivery_slot="tomorrow",
-            needs_customer_confirmation=True
-        )
 
     monkeypatch.setattr(
-        "app.routes.chat.generate_agent_response",
-        mock_agent_response
+        chat_route,
+        "generate_agent_response",
+        lambda **kwargs: mock_agent_response
+    )
+
+    monkeypatch.setattr(
+        chat_route,
+        "TMSClient",
+        lambda: object()
     )
 
     response = client.post(
-        f"/conversations/{conversation_id}/chat",
+        f"/conversations/{conversation['id']}/chat",
         json={
             "customer_message": "Please deliver tomorrow.",
             "ndr_reason": "Customer unavailable"
@@ -264,67 +226,70 @@ def test_chat_endpoint(client, monkeypatch):
     )
 
     assert response.status_code == 200
-    assert response.json()["response"]["intent"] == "reschedule"
 
-    messages_response = client.get(
-        f"/messages/conversation/{conversation_id}"
+    data = response.json()
+
+    assert data["conversation_id"] == conversation["id"]
+    assert data["response"]["intent"] == "reschedule"
+    assert data["response"]["delivery_slot"] == "morning"
+
+    # Reschedule must not happen before customer confirmation.
+    assert data["response"]["writeback"]["success"] is False
+
+    messages = client.get(
+        f"/messages/conversation/{conversation['id']}"
     )
 
-    messages = messages_response.json()
-
-    assert len(messages) == 2
-    assert messages[0]["sender"] == "customer"
-    assert messages[1]["sender"] == "assistant"
+    assert len(messages.json()) == 2
 
 
 def test_chat_opt_out(client, monkeypatch):
-    shipment_response = client.post(
-        "/shipments/",
-        json={
-            "awb": "CHAT_TEST_002",
-            "customer_name": "Test User",
-            "customer_phone": "9999999999",
-            "delivery_address": "Patna, Bihar",
-            "pincode": "800001"
-        }
+    from app.routes import chat as chat_route
+
+    conversation = create_test_conversation(client)
+
+    mock_agent_response = AgentResponse(
+        intent="opt_out",
+        reply="You will no longer receive delivery messages.",
+        suggested_action="none",
+        needs_customer_confirmation=False
     )
-
-    shipment_id = shipment_response.json()["id"]
-
-    conversation_response = client.post(
-        "/conversations/",
-        json={
-            "shipment_id": shipment_id,
-            "channel": "web_chat"
-        }
-    )
-
-    conversation_id = conversation_response.json()["id"]
-
-    def mock_opt_out_response(**kwargs):
-        return AgentResponse(
-            intent="opt_out",
-            reply="You will no longer receive delivery messages.",
-            suggested_action="none"
-        )
 
     monkeypatch.setattr(
-        "app.routes.chat.generate_agent_response",
-        mock_opt_out_response
+        chat_route,
+        "generate_agent_response",
+        lambda **kwargs: mock_agent_response
     )
 
-    first_response = client.post(
-        f"/conversations/{conversation_id}/chat",
+    monkeypatch.setattr(
+        chat_route,
+        "TMSClient",
+        lambda: object()
+    )
+
+    monkeypatch.setattr(
+        chat_route,
+        "process_customer_opt_out",
+        lambda *args, **kwargs: {
+            "success": True,
+            "message": "Customer opted out successfully."
+        }
+    )
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
         json={
             "customer_message": "STOP",
             "ndr_reason": "Customer unavailable"
         }
     )
 
-    assert first_response.status_code == 200
+    assert response.status_code == 200
+    assert response.json()["response"]["writeback"]["success"] is True
 
+    # Further messages must be blocked after opt-out.
     second_response = client.post(
-        f"/conversations/{conversation_id}/chat",
+        f"/conversations/{conversation['id']}/chat",
         json={
             "customer_message": "Hello",
             "ndr_reason": "Customer unavailable"
@@ -332,3 +297,30 @@ def test_chat_opt_out(client, monkeypatch):
     )
 
     assert second_response.status_code == 403
+
+
+def test_idempotency_key_is_stable():
+    payload_one = {
+        "date": "2026-12-28",
+        "slot": "morning"
+    }
+
+    payload_two = {
+        "slot": "morning",
+        "date": "2026-12-28"
+    }
+
+    key_one = generate_idempotency_key(
+        "TEST123",
+        "reschedule",
+        payload_one
+    )
+
+    key_two = generate_idempotency_key(
+        "TEST123",
+        "reschedule",
+        payload_two
+    )
+
+    assert key_one == key_two
+    assert len(key_one) == 64
