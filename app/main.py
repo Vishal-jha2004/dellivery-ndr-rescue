@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.database.connection import init_db
 from app.routes import shipments, conversations, messages
+from app.routes import chat
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ app = FastAPI(
 app.include_router(shipments.router)
 app.include_router(conversations.router)
 app.include_router(messages.router)
+app.include_router(chat.router)
 
 
 @app.get("/")
