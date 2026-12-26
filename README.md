@@ -32,15 +32,41 @@ Management System (TMS).
 - [x] Fetch shipment details
 - [x] Test NDR pagination
 
+### Stage 2: TMS Client Integration
+
+- [x] Reusable TMS client
+- [x] Request timeout handling
+- [x] API rate limiting (30 requests per minute)
+- [x] GET request retries with exponential backoff
+- [x] Retry-After header handling
+- [x] Safe pagination with repeated-page detection
+- [x] Idempotency key support for POST and PATCH
+- [x] Local tests for retry, pagination, rate limiting and error handling
+
 ## Project Structure
 
 ```text
 dellivery-ndr-rescue/
+├── app/
+│   ├── __init__.py
+│   └── integrations/
+│       ├── __init__.py
+│       └── tms_client.py
 ├── scripts/
 │   ├── create_tenant.py
 │   ├── fetch_ndr.py
 │   ├── fetch_shipment.py
 │   └── test_pagination.py
+├── tests/
+│   ├── __init__.py
+│   ├── test_tms_pagination.py
+│   ├── test_tms_idempotency.py
+│   ├── test_tms_retry.py
+│   ├── test_tms_write_safety.py
+│   ├── test_tms_permanent_error.py
+│   ├── test_retry_after.py
+│   ├── test_pagination_safety.py
+│   └── test_rate_limiter.py
 ├── .env
 ├── .gitignore
 ├── requirements.txt
@@ -78,6 +104,6 @@ python scripts/fetch_ndr.py
 
 ## Project Status
 
-Currently in Stage 1: Environment setup and TMS integration.
+Currently in Stage 2: TMS client integration and reliability.
 
 More features and documentation will be added as development progresses.
