@@ -16,11 +16,14 @@ Management System (TMS).
 ## Tech Stack
 
 - Python
-- FastAPI (planned)
 - Requests
-- SQLite (planned)
+- FastAPI
+- SQLite
+- SQLAlchemy
+- Pydantic
 - HTML, CSS and JavaScript (planned)
 - LLM API (planned)
+
 
 ## Current Progress
 
@@ -43,15 +46,46 @@ Management System (TMS).
 - [x] Idempotency key support for POST and PATCH
 - [x] Local tests for retry, pagination, rate limiting and error handling
 
+### Stage 3: FastAPI and SQLite Backend
+
+- [x] Database connection setup
+- [x] SQLAlchemy database models
+- [x] Shipment, Conversation and Message models
+- [x] Pydantic request and response schemas
+- [x] Shipment APIs (create and retrieve)
+- [x] Conversation APIs (create and retrieve)
+- [x] Message APIs (create and retrieve)
+- [x] Database relationship validation
+- [x] Duplicate AWB validation
+- [x] Automated API tests with isolated test database
+- [x] 8 API tests passed
+
+
+
 ## Project Structure
 
 ```text
 dellivery-ndr-rescue/
 ├── app/
 │   ├── __init__.py
-│   └── integrations/
+│   ├── main.py
+│   ├── database/
+│   │   ├── __init__.py
+│   │   ├── connection.py
+│   │   └── models.py
+│   ├── integrations/
+│   │   ├── __init__.py
+│   │   └── tms_client.py
+│   ├── routes/
+│   │   ├── __init__.py
+│   │   ├── shipments.py
+│   │   ├── conversations.py
+│   │   └── messages.py
+│   └── schemas/
 │       ├── __init__.py
-│       └── tms_client.py
+│       ├── shipment.py
+│       ├── conversation.py
+│       └── message.py
 ├── scripts/
 │   ├── create_tenant.py
 │   ├── fetch_ndr.py
@@ -59,6 +93,7 @@ dellivery-ndr-rescue/
 │   └── test_pagination.py
 ├── tests/
 │   ├── __init__.py
+│   ├── test_api.py
 │   ├── test_tms_pagination.py
 │   ├── test_tms_idempotency.py
 │   ├── test_tms_retry.py
@@ -104,6 +139,6 @@ python scripts/fetch_ndr.py
 
 ## Project Status
 
-Currently in Stage 2: TMS client integration and reliability.
+Currently completed Stage 1, Stage 2 and Stage 3.
 
-More features and documentation will be added as development progresses.
+Stage 4: AI conversation agent is next.

@@ -1,2 +1,7 @@
 requests==2.34.2
 python-dotenv==1.2.4
+
+fastapi
+uvicorn
+sqlalchemy
+pydantic
