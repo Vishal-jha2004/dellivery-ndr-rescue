@@ -2,6 +2,9 @@
 import hashlib
 import json
 import traceback
+import hashlib
+import json
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -47,6 +50,34 @@ def generate_idempotency_key(awb, action, payload):
         unique_data.encode("utf-8")
     ).hexdigest()
 
+def is_opt_out_message(message):
+    """Detect explicit customer requests to stop messaging."""
+
+    text = message.strip().casefold()
+
+    if re.search(r"\bstop\b", text):
+        return True
+
+    opt_out_phrases = [
+        "unsubscribe",
+        "opt out",
+        "opt-out",
+        "do not contact me",
+        "don't contact me",
+        "do not message me",
+        "don't message me",
+        "stop messaging",
+        "stop sending messages",
+        "बंद करो",
+        "मैसेज बंद करो",
+        "मैसेज मत भेजो",
+        "संदेश बंद करो",
+        "संदेश मत भेजो",
+        "நிறுத்து",
+        "செய்தி அனுப்பாதே",
+    ]
+
+    return any(phrase in text for phrase in opt_out_phrases)
 
 def execute_persistent_tms_action(
     db,
@@ -55,12 +86,7 @@ def execute_persistent_tms_action(
     idempotency_key,
     action_function
 ):
-    """
-    Save the action before calling TMS.
-
-    Completed actions return their stored response.
-    Pending or failed actions retry using the same idempotency key.
-    """
+    """Persist TMS actions and reuse completed results."""
 
     existing_action = db.query(TMSAction).filter(
         TMSAction.idempotency_key == idempotency_key
@@ -72,7 +98,6 @@ def execute_persistent_tms_action(
     if existing_action:
         action_record = existing_action
         action_record.status = "pending"
-
     else:
         action_record = TMSAction(
             shipment_id=shipment.id,
@@ -80,19 +105,16 @@ def execute_persistent_tms_action(
             idempotency_key=idempotency_key,
             status="pending"
         )
-
         db.add(action_record)
 
-    # Persist pending state before making the external request.
     db.commit()
 
     try:
         result = action_function()
 
-        if result.get("success"):
-            action_record.status = "completed"
-        else:
-            action_record.status = "failed"
+        action_record.status = (
+            "completed" if result.get("success") else "failed"
+        )
 
         action_record.response = json.dumps(
             result,
@@ -106,15 +128,15 @@ def execute_persistent_tms_action(
     except Exception:
         db.rollback()
 
-    action_record = db.query(TMSAction).filter(
-        TMSAction.idempotency_key == idempotency_key
-    ).first()
+        action_record = db.query(TMSAction).filter(
+            TMSAction.idempotency_key == idempotency_key
+        ).first()
 
-    if action_record:
-        action_record.status = "failed"
-        db.commit()
+        if action_record:
+            action_record.status = "failed"
+            db.commit()
 
-    raise
+        raise
 
 
 @router.post(
@@ -124,7 +146,8 @@ def execute_persistent_tms_action(
 def chat_with_agent(
     conversation_id: int,
     request: ChatRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    tms_api_key: str = None
 ):
     conversation = db.query(Conversation).filter(
         Conversation.id == conversation_id
@@ -183,6 +206,86 @@ def chat_with_agent(
     db.add(customer_message)
     db.commit()
 
+        # Handle opt-out before calling the AI service.
+    if is_opt_out_message(request.customer_message):
+
+        # Persist local opt-out immediately.
+        conversation.status = "opted_out"
+        db.commit()
+
+        payload = {"action": "opt_out"}
+
+        idempotency_key = generate_idempotency_key(
+            shipment.awb,
+            "opt_out",
+            payload
+        )
+
+        tms_client = (
+                TMSClient(api_key=tms_api_key)
+                if tms_api_key
+                else TMSClient()
+            )
+
+        try:
+            writeback_result, replayed = execute_persistent_tms_action(
+                db=db,
+                shipment=shipment,
+                action_type="opt_out",
+                idempotency_key=idempotency_key,
+                action_function=lambda: process_customer_opt_out(
+                    tms_client=tms_client,
+                    awb=shipment.awb,
+                    idempotency_key=idempotency_key
+                )
+            )
+
+        except Exception:
+            writeback_result = {
+                "success": False,
+                "message": "Local opt-out applied. TMS update failed."
+            }
+
+        # Avoid duplicate timeline events.
+        existing_event = db.query(ShipmentEvent).filter(
+            ShipmentEvent.shipment_id == shipment.id,
+            ShipmentEvent.event_type == "customer_opted_out"
+        ).first()
+
+        if not existing_event:
+            db.add(ShipmentEvent(
+                shipment_id=shipment.id,
+                event_type="customer_opted_out",
+                description=(
+                    "Customer opted out of further delivery messages."
+                    if writeback_result.get("success")
+                    else "Customer opted out locally. TMS update failed."
+                )
+            ))
+
+        reply = (
+            "You have been unsubscribed from further delivery messages."
+        )
+
+        db.add(Message(
+            conversation_id=conversation_id,
+            sender="assistant",
+            content=reply
+        ))
+
+        db.commit()
+
+        return {
+            "conversation_id": conversation_id,
+            "response": {
+                "intent": "opt_out",
+                "reply": reply,
+                "suggested_action": "none",
+                "needs_customer_confirmation": False,
+                "writeback": writeback_result
+            }
+        }
+
     # Generate AI response
     try:
         agent_response = generate_agent_response(
@@ -192,9 +295,6 @@ def chat_with_agent(
         )
 
     except Exception as error:
-        print("AI SERVICE ERROR:", repr(error))
-        traceback.print_exc()
-
         raise HTTPException(
             status_code=503,
             detail="AI service is temporarily unavailable. Please try again."
@@ -209,7 +309,11 @@ def chat_with_agent(
 
     action_was_replayed = False
 
-    tms_client = TMSClient()
+    tms_client = (
+            TMSClient(api_key=tms_api_key)
+            if tms_api_key
+            else TMSClient()
+        )
 
     awb = shipment.awb
 

@@ -6,3 +6,4 @@ uvicorn
 sqlalchemy
 pydantic
 groq
+psycopg[binary]

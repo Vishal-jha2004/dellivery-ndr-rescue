@@ -11,6 +11,7 @@ from app.services.confirmation import (
     is_customer_confirmed,
     was_confirmation_requested
 )
+from app.services.pii_masking import mask_pii
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -74,6 +75,19 @@ def generate_agent_response(
     conversation_history=None
 ):
     today_ist = datetime.now(IST).date().isoformat()
+
+    # Mask customer information before sending it to the LLM.
+    masked_customer_message = mask_pii(customer_message)
+    masked_ndr_reason = mask_pii(ndr_reason)
+
+    masked_history = []
+
+    if conversation_history:
+        for message in conversation_history:
+            masked_history.append({
+                "role": message["role"],
+                "content": mask_pii(message["content"])
+            })
 
     system_prompt = """
     You are a delivery rescue customer support agent.
@@ -174,14 +188,14 @@ def generate_agent_response(
         }
     ]
 
-    if conversation_history:
-        messages.extend(conversation_history)
+    if masked_history:
+        messages.extend(masked_history)
 
     messages.append({
         "role": "user",
         "content": f"""
-        NDR reason: {ndr_reason}
-        Customer message: {customer_message}
+        NDR reason: {masked_ndr_reason}
+        Customer message: {masked_customer_message}
         """
     })
 
@@ -195,7 +209,6 @@ def generate_agent_response(
     result = response.choices[0].message.content
     agent_data = json.loads(result)
 
-    # Validate delivery date
     delivery_date = agent_data.get("delivery_date")
 
     if delivery_date:
@@ -212,7 +225,6 @@ def generate_agent_response(
             agent_data["delivery_date"] = None
             agent_data["suggested_action"] = "none"
 
-    # Validate delivery slot
     allowed_slots = [
         "morning",
         "afternoon",
@@ -222,7 +234,6 @@ def generate_agent_response(
     if agent_data.get("delivery_slot") not in allowed_slots:
         agent_data["delivery_slot"] = None
 
-    # Detect explicit opt-out requests
     normalized_message = customer_message.lower().strip()
 
     opt_out_phrases = [
@@ -250,14 +261,9 @@ def generate_agent_response(
 
     agent_response = AgentResponse.model_validate(agent_data)
 
-    # Safety rules for abuse and opt-out
-    if agent_response.intent in [
-        "abuse",
-        "opt_out"
-    ]:
+    if agent_response.intent in ["abuse", "opt_out"]:
         agent_response.suggested_action = "none"
 
-    # RTO requires explicit customer confirmation
     if agent_response.intent == "refusal":
 
         confirmation_was_requested = (
@@ -268,10 +274,7 @@ def generate_agent_response(
             customer_message
         )
 
-        if (
-            confirmation_was_requested
-            and customer_confirmed
-        ):
+        if confirmation_was_requested and customer_confirmed:
             agent_response.suggested_action = "confirm_rto"
             agent_response.needs_customer_confirmation = False
 
@@ -282,7 +285,6 @@ def generate_agent_response(
             agent_response.suggested_action = "none"
             agent_response.needs_customer_confirmation = True
 
-    # Address correction requires complete details
     if agent_response.intent == "address_correction":
         if (
             not agent_response.corrected_address
@@ -292,7 +294,6 @@ def generate_agent_response(
             agent_response.suggested_action = "none"
             agent_response.needs_customer_confirmation = True
 
-    # Landmark update must not happen without confirmation
     if agent_response.intent == "landmark":
         if not agent_response.landmark:
             agent_response.suggested_action = "none"
@@ -300,12 +301,10 @@ def generate_agent_response(
         if agent_response.needs_customer_confirmation:
             agent_response.suggested_action = "none"
 
-    # Prepaid conversion requires confirmation
     if agent_response.intent == "prepaid":
         if agent_response.needs_customer_confirmation:
             agent_response.suggested_action = "none"
 
-    # Reschedule requires a valid date, slot and confirmation
     if agent_response.intent == "reschedule":
 
         confirmation_was_requested = was_confirmation_requested(
