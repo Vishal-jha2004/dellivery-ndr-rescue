@@ -1,0 +1,70 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dellivery | Operations Dashboard</title>
+    <link rel="stylesheet" href="css/ops.css">
+</head>
+<body>
+    <header class="topbar">
+        <div>
+            <h1>Dellivery</h1>
+            <p>Operations Dashboard</p>
+        </div>
+        <span class="online">● System Online</span>
+    </header>
+
+    <main class="container">
+        <h2>Overview</h2>
+
+        <section class="metrics">
+            <div class="metric"><p>Total Shipments</p><h2 id="totalShipments">0</h2></div>
+            <div class="metric"><p>Contacted</p><h2 id="contacted">0</h2></div>
+            <div class="metric"><p>Resolved</p><h2 id="resolved">0</h2></div>
+            <div class="metric"><p>Rescued</p><h2 id="rescued">0</h2></div>
+            <div class="metric"><p>Rescued %</p><h2 id="rescuedPercent">0%</h2></div>
+            <div class="metric"><p>Avg. Resolution</p><h2 id="resolutionTime">0 min</h2></div>
+        </section>
+
+        <section class="shipments-section">
+            <div class="section-heading">
+                <h2>Shipments</h2>
+                <select id="statusFilter">
+                    <option value="all">All Shipments</option>
+                    <option value="open">Open</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="rto">RTO</option>
+                </select>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>AWB</th>
+                            <th>Customer</th>
+                            <th>Status</th>
+                            <th>Conversation</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shipmentRows">
+                        <tr><td colspan="5">Loading shipments...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="conversation-section">
+            <h2>Conversation Details</h2>
+            <p id="conversationInfo">Select a shipment conversation to view messages.</p>
+            <div id="conversationMessages" class="messages"></div>
+            <div id="takeoverControls"></div>
+        </section>
+    </main>
+
+    <script src="js/ops.js"></script>
+</body>
+</html>
