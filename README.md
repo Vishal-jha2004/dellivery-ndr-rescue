@@ -331,16 +331,29 @@ It includes:
 
 ## 10. Deployment
 
-Planned deployment architecture:
+The application is deployed using the following production architecture:
 
-| Component | Platform |
-|---|---|
-| Backend API | Render |
-| Customer Chat | Vercel |
-| Operations Dashboard | Vercel |
-| Production Database | Neon PostgreSQL |
+| Component | Platform | Live URL |
+|---|---|---|
+| Backend API | Render | https://dellivery-ndr-rescue-oy8p.onrender.com |
+| Customer Chat | Vercel | https://dellivery-ndr-rescue-frontend-ten.vercel.app/ |
+| Operations Dashboard | Vercel | https://dellivery-ndr-rescue-frontend-ten.vercel.app/ops.html |
+| Production Database | Neon PostgreSQL | Hosted database |
 
-Production deployment URLs will be added after deployment and verification.
+### Deployment Verification
+
+- Backend API successfully deployed and responding.
+- Customer chat successfully connected to the production backend.
+- Operations dashboard successfully loading production shipment data.
+- Production database connected to Neon PostgreSQL.
+- Automated test suite: 53 tests passing locally.
+
+### Deployment Architecture
+
+- Frontend hosted on Vercel.
+- FastAPI backend hosted on Render.
+- PostgreSQL database hosted on Neon.
+- Frontend communicates with backend through REST API endpoints.
 
 ## 11. Future Improvements
 
