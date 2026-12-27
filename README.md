@@ -1,228 +1,127 @@
 # Dellivery NDR Rescue
 
-An AI-powered delivery rescue system designed to help D2C brands recover failed Cash on Delivery (COD) deliveries.
+An AI-powered delivery rescue platform that helps D2C brands recover failed Cash on Delivery (COD) deliveries by engaging customers, resolving delivery issues, and updating the Transport Management System (TMS).
 
-## Problem
+## Problem Statement
 
-Failed delivery attempts can result in Return to Origin (RTO), causing additional costs for D2C brands.
+Failed first delivery attempts can lead to Return to Origin (RTO), increasing operational costs for D2C brands.
 
-This project aims to contact customers, understand delivery issues, coordinate a successful reattempt, and update the Transport Management System (TMS).
+Dellivery NDR Rescue aims to reduce avoidable RTO by:
+- Understanding why a delivery failed.
+- Communicating with customers through an AI-assisted chat interface.
+- Collecting delivery preferences and corrected information.
+- Performing appropriate TMS actions.
+- Providing shipment monitoring and human intervention through an operations dashboard.
 
 ## Tech Stack
 
+**Backend**
 - Python
-- Requests
 - FastAPI
-- SQLite
 - SQLAlchemy
+- SQLite
 - Pydantic
-- Groq API (LLM integration)
+
+**AI**
+- Groq API
+- Structured LLM responses
+- Rule-based safety and intent handling
+
+**Integration**
+- Requests
+- TMS REST API
+
+**Frontend**
+- HTML
+- CSS
+- JavaScript
+
+**Testing**
 - Pytest
-- HTML, CSS and JavaScript (planned for frontend)
 
-## Current Progress
+## Implemented Features
 
-### Stage 1: TMS Connection
+### 1. TMS Integration
+- Tenant creation and API authentication.
+- NDR event retrieval.
+- Shipment detail retrieval.
+- Pagination support.
+- Request timeouts and retry handling.
+- Exponential backoff and Retry-After handling.
+- API rate limiting.
+- Idempotency key support for write operations.
 
-- [x] TMS tenant creation
-- [x] API key generation and secure local storage
-- [x] Fetch NDR events
-- [x] Fetch shipment details
-- [x] Test NDR pagination
+### 2. Backend and Database
+- FastAPI application and REST endpoints.
+- SQLAlchemy database integration.
+- Shipment, Conversation, Message, ShipmentEvent and TMSAction models.
+- Database relationships and persistence.
+- Conversation and shipment APIs.
 
-### Stage 2: TMS Client Integration
+### 3. AI Conversation Agent
+- Groq API integration.
+- Structured AI responses.
+- Delivery issue and intent detection.
+- Rescheduling requests.
+- Address correction.
+- Landmark and prepaid payment intents.
+- Refusal and abuse handling.
+- Customer confirmation handling.
+- Conversation history support.
+- Multilingual response support.
 
-- [x] Reusable TMS client
-- [x] Request timeout handling
-- [x] API rate limiting (30 requests per minute)
-- [x] GET request retries with exponential backoff
-- [x] Retry-After header handling
-- [x] Safe pagination with repeated-page detection
-- [x] Idempotency key support for POST and PATCH
-- [x] Local tests for retry, pagination, rate limiting and error handling
+### 4. TMS Write-back
+- Delivery reattempt scheduling.
+- Date and delivery-slot validation.
+- Address correction.
+- Pincode serviceability validation.
+- COD-to-prepaid conversion.
+- RTO confirmation.
+- Customer opt-out write-back.
+- Persistent action records.
+- Idempotency support.
+- Shipment event timeline.
 
-### Stage 3: FastAPI and SQLite Backend
+### 5. Customer Chat Interface
+- WhatsApp-style web chat interface.
+- Customer and AI message display.
+- Backend API integration.
+- Conversation persistence.
+- Message history after page refresh.
+- Loading and error handling.
 
-- [x] Database connection setup
-- [x] SQLAlchemy database models
-- [x] Shipment, Conversation and Message models
-- [x] ShipmentEvent and TMSAction models
-- [x] Pydantic request and response schemas
-- [x] Shipment APIs
-- [x] Conversation APIs
-- [x] Message APIs
-- [x] Chat API
-- [x] Database relationship validation
-- [x] Duplicate AWB validation
-- [x] Automated API tests with isolated test database
+### 6. Operations Dashboard
+- Shipment monitoring.
+- Shipment status filters.
+- Conversation monitoring.
+- Message history.
+- Human takeover and resume controls.
+- Operational metrics.
 
-### Stage 4: AI Conversation Agent
+### 7. Safety and Evaluation
+- PII masking before sending customer context to the LLM.
+- Deterministic STOP opt-out handling.
+- Evaluation conversation endpoint.
+- Evaluation customer-message endpoint.
+- Automated test coverage.
 
-- [x] Groq API integration
-- [x] Structured AI responses using Pydantic
-- [x] Delivery issue intent detection
-- [x] Rescheduling intent handling
-- [x] Address correction handling
-- [x] Landmark and prepaid intent handling
-- [x] Refusal and abuse handling
-- [x] Customer opt-out intent
-- [x] Conversation history support
-- [x] Customer confirmation handling
-- [x] Hindi and multilingual response support
+### 8. Discovery Documentation
+See [docs/discovery.md](docs/discovery.md) for the problem definition, users, current process, scope, success metrics, assumptions and risks.
 
-### Stage 5: TMS Write-back and Shipment Timeline
+## Evaluation API
 
-- [x] Delivery reattempt scheduling
-- [x] Reattempt date and slot validation
-- [x] Address correction write-back
-- [x] Pincode serviceability validation
-- [x] COD to prepaid conversion
-- [x] RTO confirmation
-- [x] Customer opt-out write-back
-- [x] Persistent TMS action records
-- [x] Idempotency key support for write operations
-- [x] Duplicate action prevention
-- [x] Shipment event timeline
-- [x] Automated write-back and timeline tests
+The project exposes two evaluation endpoints:
 
-**Current automated test result: 48 passed.**
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/eval/conversations` | Start an evaluation conversation using an AWB and TMS API key |
+| POST | `/api/eval/conversations/{conversation_id}/messages` | Send a customer message and receive the agent response |
 
-### Stage 6: Customer Chat Interface (Planned)
-
-- [ ] WhatsApp-style customer chat UI
-- [ ] Backend API integration
-- [ ] Customer and AI message display
-- [ ] Loading and error states
-- [ ] Responsive design
-
-### Stage 7: Operations Dashboard (Planned)
-
-- [ ] Shipment dashboard
-- [ ] Conversation monitoring
-- [ ] Shipment timeline view
-- [ ] Conversation filters
-- [ ] Human takeover
-- [ ] Operational metrics
-
-### Stage 8: Testing, Security and Deployment (Planned)
-
-- [ ] PII masking
-- [ ] STOP opt-out safety validation
-- [ ] Evaluation endpoints and testing
-- [ ] Final integration testing
-- [ ] Deployment
-- [ ] Documentation
-
-### Stage 9: Bonus Features (Planned)
-
-- [ ] Pincode serviceability improvements
-- [ ] Hindi and Tamil native-script support improvements
+Interactive API documentation is available at `/docs` when the backend is running.
 
 ## Project Structure
 
 ```text
 dellivery-ndr-rescue/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py
-│   ├── database/
-│   │   ├── __init__.py
-│   │   ├── connection.py
-│   │   └── models.py
-│   ├── integrations/
-│   │   ├── __init__.py
-│   │   └── tms_client.py
-│   ├── routes/
-│   │   ├── __init__.py
-│   │   ├── shipments.py
-│   │   ├── conversations.py
-│   │   ├── messages.py
-│   │   ├── chat.py
-│   │   └── events.py
-│   ├── schemas/
-│   │   ├── shipment.py
-│   │   ├── conversation.py
-│   │   ├── message.py
-│   │   ├── chat.py
-│   │   ├── agent.py
-│   │   └── event.py
-│   └── services/
-│       ├── agent.py
-│       ├── reattempt.py
-│       └── writeback.py
-├── scripts/
-│   ├── create_tenant.py
-│   ├── fetch_ndr.py
-│   ├── fetch_shipment.py
-│   └── test_pagination.py
-├── tests/
-│   ├── test_api.py
-│   ├── test_confirmation.py
-│   ├── test_reattempt.py
-│   ├── test_writeback.py
-│   ├── test_timeline.py
-│   ├── test_persistent_idempotency.py
-│   └── [TMS integration and safety tests]
-├── .env
-├── .gitignore
-├── requirements.txt
-├── README.md
-└── dellivery.db
-```
-
-## Local Setup
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/Vishal-jha2004/dellivery-ndr-rescue.git
-cd dellivery-ndr-rescue
-```
-
-2. Create and activate a Python virtual environment:
-
-```bash
-python -m venv .venv
-```
-
-Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-3. Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-4. Create a `.env` file containing:
-
-```text
-TMS_BASE_URL=https://d2fx6o52qv8n2b.cloudfront.net
-TMS_API_KEY=your_api_key_here
-GROQ_API_KEY=your_groq_api_key_here
-```
-
-5. Run the backend:
-
-```bash
-uvicorn app.main:app --reload
-```
-
-6. Open the API documentation:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-7. Run automated tests:
-
-```bash
-pytest -v
-```
-
-## Security
-
-- API keys are stored in environment
+│
