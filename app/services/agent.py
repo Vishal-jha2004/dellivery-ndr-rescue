@@ -52,6 +52,7 @@ def was_rto_confirmation_requested(conversation_history):
             break
 
     rto_confirmation_phrases = [
+            
         "confirm if you want to return",
         "confirm the return",
         "would you like me to return",
@@ -61,6 +62,7 @@ def was_rto_confirmation_requested(conversation_history):
         "क्या आप पार्सल वापस करवाना चाहते हैं",
         "क्या आप इसे वापस भेजना चाहते हैं",
         "பார்சலைத் திருப்பி அனுப்ப விரும்புகிறீர்களா"
+    
     ]
 
     return any(
@@ -242,11 +244,11 @@ def generate_agent_response(
         "don't message me",
         "do not message me",
         "unsubscribe",
-        "मुझे संदेश भेजना बंद करें",
-        "मैसेज भेजना बंद करें",
-        "संदेश भेजना बंद करो",
-        "எனக்கு செய்தி அனுப்புவதை நிறுத்துங்கள்",
-        "செய்திகளை அனுப்புவதை நிறுத்துங்கள்"
+        "मैसेज बंद करो",
+        "मैसेज मत भेजो",
+        "संदेश बंद करो",
+        "செய்திகளை அனுப்புவதை நிறுத்துங்கள்",
+        "மேலும் செய்தி அனுப்புவதை நிறுத்துங்கள்"
     ]
 
     if any(

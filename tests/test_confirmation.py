@@ -36,3 +36,20 @@ def test_confirmation_not_requested():
     ]
 
     assert was_confirmation_requested(history) is False
+
+def test_real_hindi_confirmation():
+    assert is_customer_confirmed("हाँ") is True
+    assert is_customer_confirmed("हां") is True
+
+
+def test_real_tamil_confirmation():
+    assert is_customer_confirmed("சரி") is True
+    assert is_customer_confirmed("ஆம்") is True
+
+
+def test_unrelated_hindi_no_is_not_confirmation():
+    assert is_customer_confirmed("नहीं") is False
+
+
+def test_unrelated_tamil_no_is_not_confirmation():
+    assert is_customer_confirmed("இல்லை") is False

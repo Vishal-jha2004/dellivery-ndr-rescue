@@ -13,8 +13,11 @@ def is_customer_confirmed(customer_message):
         "confirmed",
         "haan",
         "हाँ",
-        "कल ठीक है",
-        "சரி"
+        "हां",
+        "हाँ, कल ठीक है",
+        "சரி",
+        "ஆம்",
+        "நாளை சரி"
     ]
 
     return any(
@@ -22,6 +25,7 @@ def is_customer_confirmed(customer_message):
         or customer_reply.startswith(phrase + " ")
         or customer_reply.startswith(phrase + ",")
         or customer_reply.startswith(phrase + "।")
+        or customer_reply.startswith(phrase + "،")
         for phrase in affirmative_phrases
     )
 
@@ -44,7 +48,11 @@ def was_confirmation_requested(conversation_history):
         "would that work",
         "would you like to confirm",
         "is that okay",
-        "is that fine"
+        "is that fine",
+        "क्या यह ठीक रहेगा",
+        "कृपया पुष्टि करें",
+        "நாளை சரியாக இருக்குமா",
+        "தயவுசெய்து உறுதிப்படுத்தவும்"
     ]
 
     return any(
