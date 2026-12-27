@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = "https://dellivery-ndr-rescue-oy8p.onrender.com";
 
 const shipmentRows = document.getElementById("shipmentRows");
 const statusFilter = document.getElementById("statusFilter");
